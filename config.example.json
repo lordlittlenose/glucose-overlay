@@ -1,0 +1,13 @@
+{
+  "username": "your-dexcom-username-email-or-+phone",
+  "password": "your-dexcom-password",
+  "region": "us",
+  "units": "mgdl",
+  "alerts_enabled": true,
+  "alert_low": 70,
+  "urgent_low": 55,
+  "high": 180,
+  "urgent_high": 250,
+  "low": 70,
+  "stale_minutes": 10
+}
