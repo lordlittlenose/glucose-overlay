@@ -1,5 +1,8 @@
 # Glucose Overlay for Steam Frame
 
+THIS APP WAS CREATED ENTIRELY BY CLAUDE
+
+
 Shows your latest Dexcom glucose reading and trend arrow in the SteamVR menu, and pops up a
 **low-glucose warning in front of you, even in a game**.
 
