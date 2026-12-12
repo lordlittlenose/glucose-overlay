@@ -1,8 +1,5 @@
 # Glucose Overlay for Steam Frame
 
-THIS APP WAS CREATED ENTIRELY BY CLAUDE
-
-
 Shows your latest Dexcom glucose reading and trend arrow in the SteamVR menu, and pops up a
 **low-glucose warning in front of you, even in a game**.
 
@@ -14,7 +11,7 @@ Shows your latest Dexcom glucose reading and trend arrow in the SteamVR menu, an
 Open **Konsole** on the Frame and paste this one line:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/YOUR-GITHUB-USERNAME/glucose-overlay/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/lordlittlenose/glucose-overlay/main/install.sh | bash
 ```
 
 It asks for your Dexcom login, sets everything up, and makes the overlay start by itself

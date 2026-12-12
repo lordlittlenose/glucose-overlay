@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Glucose Overlay installer for the Steam Frame (and other Linux SteamVR setups).
 #
-#   Install or update:  curl -fsSL https://raw.githubusercontent.com/YOUR-GITHUB-USERNAME/glucose-overlay/main/install.sh | bash
+#   Install or update:  curl -fsSL https://raw.githubusercontent.com/lordlittlenose/glucose-overlay/main/install.sh | bash
 #   Uninstall:          ~/.local/share/glucose-overlay/install.sh --uninstall
 #
 # Everything lives in your home folder. Nothing outside it is touched, and no sudo is used.
 set -euo pipefail
 
-REPO="${GLUCOSE_REPO:-YOUR-GITHUB-USERNAME/glucose-overlay}"
+REPO="${GLUCOSE_REPO:-lordlittlenose/glucose-overlay}"
 BRANCH="${GLUCOSE_BRANCH:-main}"
 APP_DIR="$HOME/.local/share/glucose-overlay"
 CONF_DIR="$HOME/.config/glucose-overlay"
@@ -46,7 +46,7 @@ fi
 for tool in python3 curl tar; do
   command -v "$tool" >/dev/null 2>&1 || die "'$tool' is required but was not found."
 done
-case "$REPO" in YOUR-GITHUB-USERNAME/*) die "This copy of the installer has no GitHub username set.";; esac
+case "$REPO" in lordlittlenose/*) die "This copy of the installer has no GitHub username set.";; esac
 
 # ---------------------------------------------------------------- download
 say "Downloading the app"
