@@ -8,7 +8,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 from dexcom import Reading
 
-W, H = 1024, 640
+W, H = 1280, 640
+SIDEBAR_W = 220   # left = Test alert button, right = On/Off button (full height, so only x matters)
 
 BG = (18, 20, 26, 255)
 TEXT = (235, 238, 245, 255)
@@ -93,8 +94,8 @@ def display_value(r: Reading, units: str) -> str:
     return f"{r.mmol:.1f}" if units == "mmol" else str(r.mgdl)
 
 
-def render_panel(reading: Optional[Reading], cfg: dict, error: Optional[str] = None,
-                 loading: bool = False) -> Image.Image:
+def _render_center(reading: Optional[Reading], cfg: dict, error: Optional[str] = None,
+                   loading: bool = False) -> Image.Image:
     img = Image.new("RGBA", (W, H), BG)
     d = ImageDraw.Draw(img)
     units_label = "mmol/L" if cfg["units"] == "mmol" else "mg/dL"
@@ -177,4 +178,56 @@ def render_alert(reading: Reading, cfg: dict, level: str) -> Image.Image:
     sub = ("mmol/L" if cfg["units"] == "mmol" else "mg/dL") + "  -  " + fmt_age(reading.age_seconds)
     sf = font(34)
     d.text(((aw - d.textlength(sub, font=sf)) / 2, 292), sub, font=sf, fill=fg)
+    return img
+
+
+def button_at(x: float, width: float = W) -> Optional[str]:
+    """Which side button a click at horizontal position x (in panel pixels) hits.
+    Only x is used on purpose: the buttons are full-height, so it doesn't matter whether the
+    headset reports vertical position from the top or the bottom."""
+    if x < 0 or x > width:
+        return None
+    if x <= SIDEBAR_W:
+        return "test"
+    if x >= width - SIDEBAR_W:
+        return "toggle"
+    return None
+
+
+def _draw_button(d, box, fill, outline, lines, sub=None):
+    d.rounded_rectangle(box, radius=36, fill=fill, outline=outline, width=5)
+    cx = (box[0] + box[2]) / 2
+    f = font(54)
+    y = (box[1] + box[3]) / 2 - 40 * len(lines) - (14 if sub else 0)
+    for ln in lines:
+        d.text((cx - d.textlength(ln, font=f) / 2, y), ln, font=f, fill=TEXT)
+        y += 70
+    if sub:
+        sf = font(22)
+        d.text((cx - d.textlength(sub, font=sf) / 2, y + 12), sub, font=sf, fill=MUTED)
+
+
+def render_panel(reading: Optional[Reading], cfg: dict, error: Optional[str] = None,
+                 loading: bool = False, paused: bool = False,
+                 pressed: Optional[str] = None) -> Image.Image:
+    """The full menu panel: reading in the middle, Test-alert button left, On/Off button right."""
+    if paused:
+        img = Image.new("RGBA", (W, H), BG)
+        d = ImageDraw.Draw(img)
+        for text, y, f, col in (("PAUSED", 220, font(120), GREY),
+                                ("No data is fetched and alerts are off.", 380, font(34), MUTED),
+                                ("Tap OFF on the right to resume.", 430, font(34), MUTED)):
+            d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=col)
+    else:
+        img = _render_center(reading, cfg, error=error, loading=loading)
+    d = ImageDraw.Draw(img)
+    on = not paused
+    left = (12, 16, SIDEBAR_W, H - 16)
+    right = (W - SIDEBAR_W, 16, W - 12, H - 16)
+    _draw_button(d, left, (70, 60, 25, 255) if pressed == "test" else (40, 44, 58, 255),
+                 AMBER, ["TEST", "ALERT"], "tap to preview")
+    _draw_button(d, right,
+                 (30, 100, 65, 255) if on else (60, 62, 72, 255),
+                 GREEN if on else GREY, ["ON" if on else "OFF"],
+                 "tap to pause" if on else "tap to resume")
     return img

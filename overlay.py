@@ -14,7 +14,7 @@ from pathlib import Path
 
 from alerts import AlertEngine, URGENT
 from dexcom import DexcomClient, DexcomError, Reading
-from render import render_alert, render_icon, render_panel
+from render import H, W, button_at, render_alert, render_icon, render_panel
 
 HERE = Path(__file__).resolve().parent
 OVERLAY_KEY = "local.glucose.overlay"
@@ -32,7 +32,7 @@ DEFAULTS = {
     "urgent_high": 250,
     "stale_minutes": 10,
     "refresh_seconds": 30,   # while the menu is open
-    "overlay_width_meters": 1.6,
+    "overlay_width_meters": 1.8,
     "poll_seconds": 60,              # background fetch interval (needed for alerts)
     "alerts_enabled": True,
     "alert_low": 70,                 # alert when below this
@@ -66,6 +66,24 @@ def load_config(need_credentials: bool = True) -> dict:
     return cfg
 
 
+STATE_FILE = Path.home() / ".config" / "glucose-overlay" / "state.json"
+
+
+def load_paused() -> bool:
+    try:
+        return bool(json.loads(STATE_FILE.read_text()).get("paused", False))
+    except (OSError, ValueError):
+        return False
+
+
+def save_paused(paused: bool):
+    try:
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        STATE_FILE.write_text(json.dumps({"paused": paused}))
+    except OSError as e:
+        print(f"Could not save on/off state: {e}")
+
+
 class State:
     """Shared between the fetch thread and the render loop."""
 
@@ -88,7 +106,7 @@ class State:
 
 
 def fetch_worker(client: DexcomClient, state: State, wake: threading.Event,
-                 stop: threading.Event, poll_seconds: float):
+                 stop: threading.Event, poll_seconds: float, paused: threading.Event):
     """Fetches in the background every poll_seconds, or right away when `wake` is set.
 
     After repeated failures it backs off (up to 15 min) so a wrong password or a Dexcom
@@ -101,6 +119,8 @@ def fetch_worker(client: DexcomClient, state: State, wake: threading.Event,
         wake.clear()
         if stop.is_set():
             return
+        if paused.is_set():
+            continue  # switched OFF from the panel: make no requests at all
         now = time.time()
         if woke and (now - last_fetch < 10 or failures >= 3):
             continue  # menu opened again too soon, or we're backing off
@@ -218,14 +238,22 @@ def main():
     cfg = load_config()
     client = DexcomClient(cfg["username"], cfg["password"], cfg["region"])
     state, wake, stop = State(), threading.Event(), threading.Event()
+    paused = threading.Event()
+    if load_paused():
+        paused.set()
     threading.Thread(target=fetch_worker,
-                     args=(client, state, wake, stop, float(cfg["poll_seconds"])),
+                     args=(client, state, wake, stop, float(cfg["poll_seconds"]), paused),
                      daemon=True).start()
 
     system = wait_for_steamvr(openvr)
     overlay = openvr.VROverlay()
     main_h, thumb_h = overlay.createDashboardOverlay(OVERLAY_KEY, OVERLAY_NAME)
     overlay.setOverlayWidthInMeters(main_h, float(cfg["overlay_width_meters"]))
+    # Let the menu panel receive pointer clicks, reported in panel pixels.
+    overlay.setOverlayInputMethod(main_h, openvr.VROverlayInputMethod_Mouse)
+    scale = openvr.HmdVector2_t()
+    scale.v[0], scale.v[1] = float(W), float(H)
+    overlay.setOverlayMouseScale(main_h, scale)
 
     icon_path = HERE / "icon.png"
     render_icon().save(icon_path)
@@ -237,7 +265,9 @@ def main():
     alert_hide_at = 0.0
 
     visible = False
-    last_version, last_draw, last_fetch = -1, 0.0, 0.0
+    ui_version, pressed, pressed_until, last_click = 0, None, 0.0, 0.0
+    test_pending = False
+    last_version, last_draw, last_fetch = (-1, -1), 0.0, 0.0
     event = openvr.VREvent_t()
 
     def request_fetch():
@@ -264,13 +294,41 @@ def main():
                     request_fetch()
                 elif ev.eventType == openvr.VREvent_OverlayHidden:
                     visible = False
+                elif ev.eventType == openvr.VREvent_MouseButtonDown:
+                    x, y = ev.data.mouse.x, ev.data.mouse.y
+                    name = button_at(x)
+                    print(f"click x={x:.0f} y={y:.0f} -> {name}", flush=True)
+                    if name and time.time() - last_click > 0.5:
+                        last_click = time.time()
+                        pressed, pressed_until = name, last_click + 0.4
+                        ui_version += 1
+                        if name == "test":
+                            test_pending = True
+                        else:  # toggle on/off
+                            if paused.is_set():
+                                paused.clear()
+                                engine.reset()
+                                request_fetch()
+                            else:
+                                paused.set()
+                                if alert_hide_at:
+                                    overlay.hideOverlay(alert_h)
+                                    alert_hide_at = 0.0
+                            save_paused(paused.is_set())
+                            print("Switched", "OFF (paused)" if paused.is_set() else "ON", flush=True)
 
             now = time.time()
             reading, error, loading, version = state.snapshot()
 
             # Low-glucose alert: works whether or not the menu is open, including in games.
-            level = engine.check(reading, now)
-            if level:
+            level = None if paused.is_set() else engine.check(reading, now)
+            if test_pending:
+                test_pending = False
+                fake = Reading(mgdl=62, trend=6, timestamp=now - 30)
+                push_image(overlay, alert_h, render_alert(fake, cfg, "low"))
+                overlay.showOverlay(alert_h)
+                alert_hide_at = now + float(cfg["alert_seconds"])
+            elif level:
                 push_image(overlay, alert_h, render_alert(reading, cfg, level))
                 overlay.showOverlay(alert_h)
                 alert_hide_at = now + float(cfg["alert_seconds"])
@@ -282,10 +340,14 @@ def main():
                 if now - last_fetch >= cfg["refresh_seconds"]:
                     request_fetch()
                 # Redraw on new data, or every 10 s so "x min ago" stays right.
-                if version != last_version or now - last_draw >= 10:
+                if pressed and now >= pressed_until:
+                    pressed = None
+                    ui_version += 1
+                if (version, ui_version) != last_version or now - last_draw >= 10:
                     push_image(overlay, main_h,
-                               render_panel(reading, cfg, error=error, loading=loading))
-                    last_version, last_draw = version, now
+                               render_panel(reading, cfg, error=error, loading=loading,
+                                            paused=paused.is_set(), pressed=pressed))
+                    last_version, last_draw = (version, ui_version), now
                 time.sleep(0.1)
             else:
                 time.sleep(0.1 if alert_hide_at else 0.5)

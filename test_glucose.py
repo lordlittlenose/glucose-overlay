@@ -6,7 +6,7 @@ from pathlib import Path
 from dexcom import (APPLICATION_ID, NULL_SESSION, DexcomClient, DexcomError, Reading,
                     parse_dexcom_date, parse_trend)
 from alerts import LOW, URGENT, AlertEngine
-from render import render_alert, render_icon, render_panel
+from render import W, button_at, render_alert, render_icon, render_panel
 
 CFG = {"units": "mgdl", "low": 70, "high": 180, "urgent_low": 55, "urgent_high": 250,
        "stale_minutes": 10, "alerts_enabled": True, "alert_low": 70, "alert_clear_margin": 5,
@@ -164,6 +164,19 @@ class AlertTests(unittest.TestCase):
             img.save(out / f"alert_{lvl}_{v}.png")
 
 
+class ButtonTests(unittest.TestCase):
+    def test_hit_zones_use_x_only(self):
+        self.assertEqual(button_at(10), "test")
+        self.assertEqual(button_at(220), "test")
+        self.assertIsNone(button_at(221))
+        self.assertIsNone(button_at(W / 2))
+        self.assertIsNone(button_at(W - 221))
+        self.assertEqual(button_at(W - 220), "toggle")
+        self.assertEqual(button_at(W), "toggle")
+        self.assertIsNone(button_at(-5))
+        self.assertIsNone(button_at(W + 5))
+
+
 class RenderTests(unittest.TestCase):
     def test_previews(self):
         out = Path(__file__).parent / "previews"
@@ -179,8 +192,10 @@ class RenderTests(unittest.TestCase):
         }
         for name, (r, err) in cases.items():
             img = render_panel(r, CFG, error=err)
-            self.assertEqual(img.size, (1024, 640))
+            self.assertEqual(img.size, (1280, 640))
             img.save(out / f"{name}.png")
+        render_panel(Reading(112, 4, now - 60), CFG, pressed="test").save(out / "panel_test_pressed.png")
+        render_panel(Reading(112, 4, now - 60), CFG, paused=True).save(out / "panel_paused.png")
         render_panel(None, CFG, loading=True).save(out / "loading.png")
         render_panel(None, CFG, error="Login failed").save(out / "error.png")
         render_panel(Reading(6 * 18, 4, now), {**CFG, "units": "mmol"}).save(out / "mmol.png")

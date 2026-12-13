@@ -39,6 +39,10 @@ isn't found yet, use `~/.local/bin/glucose-overlay` instead, or restart the Fram
 - **Menu panel:** open the SteamVR menu and click the blood-drop icon. It shows the number, a trend
   arrow and how old the reading is. It turns amber when low/high, red when urgent, and grey when the
   reading is old.
+- **Buttons on the panel:** point at **TEST ALERT** (left) to preview the low-glucose banner right
+  now, and at **ON / OFF** (right) to pause the app. While OFF it makes no Dexcom requests and shows no
+  alerts, and the choice is remembered after restarts. This pauses the app but leaves it loaded, so use
+  `glucose-overlay off` (below) to stop it completely.
 - **Low alert:** when you drop below the low limit, a banner appears in front of you for a few
   seconds and repeats while you stay low. It is amber for low and red for urgent low.
   Try it any time: `~/.local/share/glucose-overlay/venv/bin/python ~/.local/share/glucose-overlay/overlay.py --test-alert`
