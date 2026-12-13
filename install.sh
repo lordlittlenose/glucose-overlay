@@ -30,6 +30,7 @@ if [ "${1:-}" = "--uninstall" ] || [ "${1:-}" = "--purge" ]; then
   systemctl --user disable --now "$SERVICE" 2>/dev/null || true
   rm -f "$HOME/.config/systemd/user/$SERVICE"
   systemctl --user daemon-reload 2>/dev/null || true
+  rm -f "$HOME/.local/bin/glucose-overlay"
   rm -rf "$APP_DIR"
   if [ "${1:-}" = "--purge" ]; then
     rm -rf "$CONF_DIR"
@@ -46,7 +47,8 @@ fi
 for tool in python3 curl tar; do
   command -v "$tool" >/dev/null 2>&1 || die "'$tool' is required but was not found."
 done
-case "$REPO" in lordlittlenose/*) die "This copy of the installer has no GitHub username set.";; esac
+PLACEHOLDER="YOUR-GITHUB""-USERNAME"   # split on purpose so find-and-replace of the name skips it
+case "$REPO" in "$PLACEHOLDER"/*) die "This copy of the installer has no GitHub username set.";; esac
 
 # ---------------------------------------------------------------- download
 say "Downloading the app"
@@ -149,6 +151,53 @@ PYEOF
 fi
 chmod 600 "$CONF"
 
+# ---------------------------------------------------------------- on/off command
+say "Adding the 'glucose-overlay' command (on / off / status / logs)"
+BIN_DIR="$HOME/.local/bin"
+mkdir -p "$BIN_DIR"
+cat > "$BIN_DIR/glucose-overlay" <<'WRAPEOF'
+#!/usr/bin/env bash
+# Control the Glucose overlay.  Usage: glucose-overlay on | off | status | logs
+APP_DIR="__APP_DIR__"
+SERVICE="glucose-overlay.service"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+stray() { pgrep -f "python[0-9.]* .*overlay\.py" 2>/dev/null | grep -vx "$$" || true; }
+
+case "${1:-status}" in
+  off)
+    systemctl --user disable --now "$SERVICE" 2>&1 | grep -v "^Removed" || true
+    left="$(stray)"
+    if [ -n "$left" ]; then
+      echo "Note: another copy of overlay.py is still running (process $(echo "$left" | tr '\n' ' ')),"
+      echo "probably one you started by hand. Close that Konsole window or press Ctrl+C in it."
+    fi
+    echo "Glucose overlay is OFF. It stays off after restarts. Turn it back on with: glucose-overlay on"
+    ;;
+  on)
+    systemctl --user enable --now "$SERVICE" 2>&1 | grep -v "^Created" || true
+    echo "Glucose overlay is ON (it starts by itself whenever SteamVR runs)."
+    ;;
+  status)
+    if systemctl --user is-active --quiet "$SERVICE" 2>/dev/null; then
+      echo "Glucose overlay: ON (running)"
+    else
+      echo "Glucose overlay: OFF"
+      left="$(stray)"
+      [ -n "$left" ] && echo "But a copy started by hand is still running (process $(echo "$left" | tr '\n' ' '))."
+    fi
+    ;;
+  logs)
+    tail -n 40 "$APP_DIR/overlay.log" 2>/dev/null || echo "No log yet."
+    ;;
+  *)
+    echo "Usage: glucose-overlay on | off | status | logs"; exit 1
+    ;;
+esac
+WRAPEOF
+sed -i "s|__APP_DIR__|$APP_DIR|" "$BIN_DIR/glucose-overlay"
+chmod +x "$BIN_DIR/glucose-overlay"
+
 # ---------------------------------------------------------------- start at login
 say "Setting it to start automatically"
 "$PY" "$APP_DIR/overlay.py" --install-service
@@ -165,6 +214,8 @@ cat <<EOF
 Done. The Glucose overlay is $STATE.
 
   * Open the SteamVR menu and look for the blood-drop icon.
+  * Turn off / on:     glucose-overlay off   |   glucose-overlay on   |   glucose-overlay status
+    (if the command isn't found yet, use $BIN_DIR/glucose-overlay)
   * Try the alert:     $PY $APP_DIR/overlay.py --test-alert
   * Settings file:     $CONF   (restart after editing: systemctl --user restart $SERVICE)
   * Update later:      run the same install command again

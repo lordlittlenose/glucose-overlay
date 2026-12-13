@@ -1,7 +1,5 @@
 # Glucose Overlay for Steam Frame
 
-THIS WAS MADE ENTIRELY WITH CLAUDE
-
 Shows your latest Dexcom glucose reading and trend arrow in the SteamVR menu, and pops up a
 **low-glucose warning in front of you, even in a game**.
 
@@ -24,6 +22,17 @@ the person wearing the sensor. Dexcom Stelo is not supported.
 
 **Update:** run the same line again. Your settings are kept.
 **Uninstall:** `~/.local/share/glucose-overlay/install.sh --uninstall` (add `--purge` to also delete your settings).
+
+## Turning it off and on
+
+```
+glucose-overlay off      # stops it and keeps it off, even after restarts
+glucose-overlay on       # starts it again
+glucose-overlay status   # shows whether it is running
+```
+
+Useful for troubleshooting (for example, to rule it out when something else misbehaves). If the command
+isn't found yet, use `~/.local/bin/glucose-overlay` instead, or restart the Frame once.
 
 ## Using it
 
